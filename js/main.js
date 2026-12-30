@@ -118,7 +118,33 @@ function render(){charts.forEach(c=>c.destroy());charts=[];let parts=route(),p=p
 }
 const currentTable=()=>route()[1]==='ppdb'?ppdbTab:route()[1];
 function rerenderList(){let box=$('#list-area');if(box){box.innerHTML=listTable(currentTable());let x=$('#list-search');x?.focus();x?.setSelectionRange(x.value.length,x.value.length)}}
-function validation(t,r){let k=keyOf(t);for(let f of SCHEMA[k]||[])if(f.required&&!String(r[f.key]||'').trim()&&!(t==='videos'&&f.key==='slug'))throw Error(f.label+' wajib diisi');for(let [key,len] of [['nip',18],['nuptk',16],['nisn',10]])if(r[key]&&(!new RegExp('^\\d{'+len+'}$').test(r[key])||records(k).some(x=>x[key]===r[key]&&x.id!==r.id)))throw Error(key.toUpperCase()+' tidak valid atau duplikat');if(t==='videos'&&!youtube(r.content))throw Error('URL YouTube tidak valid')}
+function validation(t,r){
+  const k=keyOf(t);
+  for(const f of SCHEMA[k]||[]){
+    if(f.required&&!String(r[f.key]??'').trim()&&!(t==='videos'&&f.key==='slug')){
+      throw Error(f.label+' wajib diisi');
+    }
+  }
+  // Simpan nomor identitas sebagai teks. Bersihkan spasi biasa dan karakter spasi tak terlihat.
+  const normalizeIdentity=value=>String(value??'').replace(/[\s\u200B-\u200D\u2060\uFEFF]/gu,'');
+  for(const [key,len] of [['nip',18],['nuptk',16],['nisn',10]]){
+    if(r[key]===undefined||r[key]===null)continue;
+    const value=normalizeIdentity(r[key]);
+    r[key]=value;
+    if(!value)continue;
+    const name=key.toUpperCase();
+    if(!/^[0-9]+$/.test(value)){
+      throw Error(name+' hanya boleh berisi angka.');
+    }
+    if(value.length!==len){
+      throw Error(name+' harus '+len+' digit. Saat ini '+value.length+' digit.');
+    }
+    if(records(k).some(x=>String(x.id)!==String(r.id)&&normalizeIdentity(x[key])===value)){
+      throw Error(name+' sudah digunakan pada data lain. Periksa daftar '+label(t)+'.');
+    }
+  }
+  if(t==='videos'&&!youtube(r.content))throw Error('URL YouTube tidak valid');
+}
 const downloadBlob=(name,content,type='application/json')=>{let u=URL.createObjectURL(new Blob([content],{type}));let a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};
 function exportRows(t,fmt,template=false){let fs=t==='videos'?[F('title','Judul'),F('content','URL'),status]:SCHEMA[keyOf(t)]||[];let keys=fs.map(x=>x.key),rs=template?[]:activeRecords(t);let vals=[keys,...rs.map(r=>keys.map(k=>{let s=String(r[k]??'');return /^[=+\-@\t\r]/.test(s)?"'"+s:s}))];if(fmt==='xlsx'&&window.XLSX){let wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(vals),'Data');XLSX.writeFile(wb,t+(template?'-template':'')+'.xlsx')}else downloadBlob(t+(template?'-template':'')+'.csv','\ufeff'+vals.map(row=>row.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\r\n'),'text/csv')}
 async function readFiles(files){let out=[];for(let f of files){if(!['application/pdf','image/jpeg','image/png','image/webp'].includes(f.type)||f.size>2*1024*1024)throw Error('File tidak diizinkan atau melebihi 2 MB');out.push({filename:f.name,mime:f.type,base64:await new Promise((res,rej)=>{let fr=new FileReader;fr.onload=()=>res(fr.result.split(',')[1]);fr.onerror=rej;fr.readAsDataURL(f)})})}return out}
